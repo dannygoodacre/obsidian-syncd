@@ -244,7 +244,13 @@ The two steps aren't atomic. If the second fails, the next pass does it. If anot
 - **Triggers:** returning to the app on iOS started a pass at once, 30 s before the 60 s timer was due, so `visibilitychange` fires there. Edits made offline on iOS went up without "Sync now" after reconnecting.
 - **Skipped files:** iOS got the server's `413` for a photo over the limit, went on with the other files, and didn't send it again until "Sync now".
 
-Not seen on a device: giving up on a request after 5 minutes (§5). Only the automated tests cover it.
+**Checked in P4 so far** (2026-12-23 and 2026-12-26, Syncd 0.7.0 and 0.8.0 on Linux and iOS, and 0.8.0 on macOS, against a scratch `syncd` over HTTPS). Syncing the real vault is still to do:
+- **First link:** with files on both sides, Linux asked before combining. It then downloaded what it lacked, uploaded what the server lacked, and kept one conflict copy of the one file that differed. macOS linked an empty vault, and all 55 files matched the server's hashes.
+- **Restored server (I10):** both devices asked before combining, and nothing synced after "Not now". The two devices ended up with one conflict copy between them, and a file deleted after the backup came back (PAT11, PAT17).
+- **Restored without a new epoch:** both devices still asked, because `next` was below their cursors (AT20).
+- **Deleted elsewhere:** of 30 notes deleted on the server, iOS uploaded only the two chosen to be kept. On Linux, a note edited while the dialog was open survived "Delete all" and was asked about again (PI1). The deleted notes were in the vault's `.trash`, and no delete requests were sent. Afterwards the files on Linux matched the server's hashes.
+
+Not seen on a device: giving up on a request after 5 minutes (§5), and closing Obsidian while it combines (§7). Only the automated tests cover them. On macOS, only the first link has been tried.
 
 ## 10. Project layout
 

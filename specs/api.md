@@ -4,7 +4,7 @@ Status: draft v0.3 (2026-12-21), implemented by server 0.2.0 and later. The draf
 
 ## 1. Goal
 
-Sync one Obsidian vault between one user's devices (Linux desktop, iPhone, home server) through a single self-hosted Go binary and an Obsidian plugin. Replaces a CouchDB-based plugin that is clunky and unreliable.
+Sync one Obsidian vault between one user's devices (Linux desktop, iPhone, home server) through a single self-hosted Go binary and an Obsidian plugin.
 
 ## 2. Non-goals (MVP)
 
