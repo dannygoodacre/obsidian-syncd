@@ -191,4 +191,5 @@ None open.
 
 - **Tombstone pruning: never** (2026-12-16). A tombstone is one small row, so 10,000 deletes is about 1 MB. Pruning would let a long-offline device miss deletes.
 - **`BEGIN IMMEDIATE`: set through the DSN** (2026-12-16). Every transaction starts with `_txlock=immediate` (verified in the modernc v1.64.0 source).
+- **Backups: `VACUUM INTO`, then restic to cloud storage** (2026-12-31, #78, set up in #91). Four times a day, with no code in the binary. restic encrypts each copy, sends it off the machine, and keeps every copy for 7 days, then 4 weekly and 12 monthly. A copy made after blob GC adds about the size of the whole database, because GC shifts its contents; without GC, a 1 GB database added about 39 MB a day. So when the database nears 500 MB, run GC monthly first, and build `syncd backup`, which copies only new blobs, if that isn't enough (#92). Encrypting backups isn't end-to-end encryption, so api.md §2 still holds.
 - API-level decisions are in api.md §5.
