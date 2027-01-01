@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/dannygoodacre/obsidian-syncd/compare/server-v0.2.1...server-v0.3.0) (2027-01-01)
+
+
+### Features
+
+* **server:** add an install script ([#95](https://github.com/dannygoodacre/obsidian-syncd/issues/95)) ([e0abc18](https://github.com/dannygoodacre/obsidian-syncd/commit/e0abc1880e388ebddd1a0e32016d0e082fbe8bb9d242b2ab99b0388d7e7b7e9a))
+* **server:** add scheduled encrypted backups ([#98](https://github.com/dannygoodacre/obsidian-syncd/issues/98)) ([f699735](https://github.com/dannygoodacre/obsidian-syncd/commit/f6997353bf5783f5e7c65e6ac442245c20c8ca2336c9cca86c3fde0c76822e24))
+
 ## [0.2.1](https://github.com/dannygoodacre/obsidian-syncd/compare/server-v0.2.0...server-v0.2.1) (2026-12-23)
 
 
