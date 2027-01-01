@@ -46,6 +46,12 @@ cd server
 go build -o syncd ./cmd/syncd
 ```
 
+To build for another machine, name its system and turn off cgo, so the binary doesn't depend on this machine's C library:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o syncd ./cmd/syncd
+```
+
 ### Generate a token
 
 ```sh
@@ -80,49 +86,19 @@ curl http://127.0.0.1:8080/healthz   # ok
 
 ### Run as a service
 
-A minimal systemd unit. It runs as a dedicated `syncd` user, keeps the database in `/var/lib/syncd`, and logs to journald.
-
-Install the binary, create the user and the token file. The token file is readable only by root; systemd reads it before dropping to the `syncd` user.
+[`install.sh`](server/deploy/install.sh) installs syncd as a systemd service ([unit file](server/deploy/syncd.service)). It needs Linux with systemd; `--help` lists its options. It runs as a dedicated `syncd` user, keeps the database in `/var/lib/syncd`, and logs to journald. After building, from the root of the repo:
 
 ```sh
-sudo install -m 0755 server/syncd /usr/local/bin/syncd
-sudo useradd --system --home-dir /var/lib/syncd --shell /usr/sbin/nologin syncd
-sudo install -m 0600 -o root -g root /dev/null /etc/syncd.env
-printf 'SYNC_TOKEN=%s\n' "$(openssl rand -hex 32)" | sudo tee /etc/syncd.env >/dev/null
+sudo server/deploy/install.sh
 sudo cat /etc/syncd.env   # the token, for the plugin
+journalctl -u syncd -f    # the logs
 ```
 
-`/etc/systemd/system/syncd.service`:
+The first run generates the token and writes it to `/etc/syncd.env`, which only root can read. To use an address other than `127.0.0.1:8080`, run it as `sudo SYNC_ADDR=127.0.0.1:9000 server/deploy/install.sh`. To change a setting later, edit that file and run `sudo systemctl restart syncd`.
 
-```ini
-[Unit]
-Description=syncd, the obsidian-syncd server
-After=network.target
+To upgrade, build the new version and run the script again. It keeps the token, settings and database.
 
-[Service]
-User=syncd
-Group=syncd
-ExecStart=/usr/local/bin/syncd
-EnvironmentFile=/etc/syncd.env
-Environment=SYNC_DB=/var/lib/syncd/vault.db
-# Creates /var/lib/syncd, owned by the syncd user and private to it: the database holds your notes.
-StateDirectory=syncd
-StateDirectoryMode=0700
-Restart=on-failure
-# Exit code 2 is invalid config: restarting won't fix it.
-RestartPreventExitStatus=2
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Enable and start it, then read its logs:
-
-```sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now syncd
-journalctl -u syncd -f
-```
+To install on another machine, copy the binary and the `server/deploy` folder there, and pass the binary's path to the script.
 
 ### Expose on the tailnet
 

@@ -1,0 +1,19 @@
+[Unit]
+Description=syncd, the obsidian-syncd server
+After=network.target
+
+[Service]
+User=syncd
+Group=syncd
+ExecStart=/usr/local/bin/syncd
+EnvironmentFile=/etc/syncd.env
+Environment=SYNC_DB=/var/lib/syncd/vault.db
+# Creates /var/lib/syncd, owned by the syncd user and private to it: the database holds your notes.
+StateDirectory=syncd
+StateDirectoryMode=0700
+Restart=on-failure
+# Exit code 2 is invalid config: restarting won't fix it.
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=multi-user.target
