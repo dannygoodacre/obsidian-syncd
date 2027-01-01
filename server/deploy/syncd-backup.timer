@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up syncd's database every 6 hours
+
+[Timer]
+OnCalendar=00/6:00
+RandomizedDelaySec=10min
+# Catch up after the machine was off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

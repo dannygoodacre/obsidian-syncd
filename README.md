@@ -127,41 +127,79 @@ sudo tailscale serve --https=443 off    # or --https=8443, whichever port syncd 
 
 ### Back up
 
-Back up with `VACUUM INTO`, which writes a consistent copy while syncd keeps serving writes. It needs the `sqlite3` CLI on the server. Run it as the `syncd` user, so any `-wal` or `-shm` file it creates is one syncd can still open, and keep the backups private too:
+[`backup.sh`](server/deploy/backup.sh) makes a consistent copy of the database with `VACUUM INTO` while syncd keeps serving writes, and gives it to [restic](https://restic.net), which encrypts it and sends it off the machine. A [systemd timer](server/deploy/syncd-backup.timer) runs it every 6 hours. It keeps every backup for 7 days, then 4 weekly and 12 monthly ones. It needs `sqlite3` and `restic` 0.14 or newer.
+
+1. Create somewhere to store the backups, in any [storage restic supports](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html). For Backblaze B2, create a private bucket with the lifecycle setting "Keep only the last version of the file", because B2 otherwise keeps, and charges for, the data restic deletes. Then create a read and write key for that bucket only.
+
+2. Write the repository's address, a new password and the keys to `/etc/syncd-backup.env`, which only root can read:
+
+   ```sh
+   sudo install -m 0600 /dev/null /etc/syncd-backup.env
+   sudoedit /etc/syncd-backup.env
+   ```
+
+   ```
+   RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>
+   RESTIC_PASSWORD=<a long random password>
+   AWS_ACCESS_KEY_ID=<key ID>
+   AWS_SECRET_ACCESS_KEY=<key>
+   ```
+
+   > [!WARNING]
+   > Keep a copy of this file somewhere other than the server, such as a password manager. Without the restic password, nobody can read the backups.
+
+3. Create the repository:
+
+   ```sh
+   sudo bash -c 'set -a; . /etc/syncd-backup.env; restic init'
+   ```
+
+4. Install the script and the timer, and run the first backup:
+
+   ```sh
+   sudo install -m 0755 server/deploy/backup.sh /usr/local/bin/syncd-backup
+   sudo install -m 0644 server/deploy/syncd-backup.service server/deploy/syncd-backup.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now syncd-backup.timer
+   sudo systemctl start syncd-backup
+   ```
+
+Nothing alerts you when a backup fails, so check from time to time:
 
 ```sh
-sudo install -d -m 0700 -o syncd -g syncd /backups
-sudo -u syncd sqlite3 /var/lib/syncd/vault.db "VACUUM INTO '/backups/vault-$(date +%F).db'"
+systemctl status syncd-backup          # how the last run ended
+journalctl -u syncd-backup --since -7d # the logs, including the database size
+sudo bash -c 'set -a; . /etc/syncd-backup.env; restic snapshots'
 ```
 
-`VACUUM INTO` fails if the target file already exists, so use a new filename each time. To run it daily from the `syncd` user's crontab (`sudo crontab -u syncd -e`), with `%` escaped as `\%` because cron treats a bare `%` as a newline:
-
-```
-0 3 * * * sqlite3 /var/lib/syncd/vault.db "VACUUM INTO '/backups/vault-$(date +\%F).db'"
-```
-
-Don't use `sqlite3 .backup`: under steady writes it can restart indefinitely, and a killed run leaves a file that passes `PRAGMA integrity_check` but has no tables.
+Don't use `sqlite3 .backup` instead: under steady writes it can restart indefinitely, and a killed run can leave a file that passes `PRAGMA integrity_check` but has no tables.
 
 ### Restore
 
-1. Stop syncd: `sudo systemctl stop syncd`.
-2. Replace the database with the backup, and delete any leftover `-wal` and `-shm` files so they aren't applied to the restored copy:
+1. Fetch the latest backup, or name a snapshot from `restic snapshots` in place of `latest`:
 
    ```sh
-   sudo install -m 0600 -o syncd -g syncd /backups/vault-<date>.db /var/lib/syncd/vault.db
+   sudo bash -c 'set -a; . /etc/syncd-backup.env; restic restore latest --target /root/syncd-restore'
+   ```
+
+2. Stop syncd: `sudo systemctl stop syncd`.
+3. Replace the database with the backup, and delete any leftover `-wal` and `-shm` files so they aren't applied to the restored copy:
+
+   ```sh
+   sudo install -m 0600 -o syncd -g syncd /root/syncd-restore/var/cache/syncd-backup/vault.db /var/lib/syncd/vault.db
    sudo rm -f /var/lib/syncd/vault.db-wal /var/lib/syncd/vault.db-shm
    ```
 
-3. Give the restored database a new epoch, so devices can tell it is a different history:
+4. Give the restored database a new epoch, so devices can tell it is a different history:
 
    ```sh
    sudo -u syncd sqlite3 /var/lib/syncd/vault.db "UPDATE meta SET epoch = lower(hex(randomblob(16)))"
    ```
 
-4. Start syncd: `sudo systemctl start syncd`.
+5. Start syncd: `sudo systemctl start syncd`, then delete `/root/syncd-restore`.
 
 > [!WARNING]
-> Don't skip step 3. Without a new epoch, a device can tell that the server was restored only while its cursor is ahead of the server's seq. Usually that's just the first device to sync, and the others silently miss edits. If you forgot it, stop syncd, do step 3 and start it again: every device then asks.
+> Don't skip step 4. Without a new epoch, a device can tell that the server was restored only while its cursor is ahead of the server's seq. Usually that's just the first device to sync, and the others silently miss edits. If you forgot it, stop syncd, do step 4 and start it again: every device then asks.
 
 Anything written after the backup is gone from the server, but not from your devices. At its next sync, each device sees the new epoch and asks before it combines its files with the server's. Nothing syncs on that device until you choose **Combine**; "Sync now" asks again if you closed the dialog. Then:
 
@@ -171,6 +209,12 @@ Anything written after the backup is gone from the server, but not from your dev
 - Files the restored server has recorded as deleted stay on the device but aren't synced until you choose, in a second dialog, to keep and upload them or delete them there. "Show sync status" lists the ones that wait.
 
 This needs a plugin newer than 0.6.0. With 0.6.0 or older, sync pauses after a restore.
+
+To get back one note without restoring the server, do step 1 and then:
+
+```sh
+sudo sqlite3 /root/syncd-restore/var/cache/syncd-backup/vault.db "SELECT writefile('Note.md', data) FROM files JOIN blobs USING (hash) WHERE path = 'Folder/Note.md'"
+```
 
 ## How this is built
 
