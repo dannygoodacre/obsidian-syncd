@@ -8,26 +8,46 @@ binary=${1:-$here/../syncd}
 
 usage() {
 	cat <<'EOF'
-Installs syncd as a systemd service and starts it. Needs Linux with systemd.
+Install syncd as a systemd service and start it, or upgrade it.
 
-Usage: sudo ./install.sh [path to the syncd binary]
-       ./install.sh -h | --help
+Usage:
+  sudo ./install.sh [BINARY]
+  ./install.sh -h | --help
 
-The path defaults to ../syncd, next to this script's folder.
+Arguments:
+  BINARY        The syncd binary to install (default: ../syncd, relative to this script)
 
-To listen somewhere other than 127.0.0.1:8080, set SYNC_ADDR on the first install:
-  sudo SYNC_ADDR=127.0.0.1:9000 ./install.sh
+Options:
+  -h, --help    Show this help and exit
 
-The first install generates a token and writes it to /etc/syncd.env. To change a setting later,
-edit that file and run: sudo systemctl restart syncd
+Environment:
+  SYNC_ADDR     Address to listen on (default: 127.0.0.1:8080). Used on the first install only.
 
-To upgrade, run this again with the new binary. The token, settings and database are kept.
+Examples:
+  sudo ./install.sh                             Install, or upgrade to, ../syncd
+  sudo ./install.sh ~/Downloads/syncd           Use a binary from somewhere else
+  sudo SYNC_ADDR=127.0.0.1:9000 ./install.sh    Listen on another port
+
+Files:
+  /etc/syncd.env                        Settings and the token the plugin needs (root only)
+  /var/lib/syncd/vault.db               The database, which holds your notes
+  /usr/local/bin/syncd                  The installed binary
+  /etc/systemd/system/syncd.service     The service
+
+An upgrade keeps the token, settings and database. To change a setting, edit /etc/syncd.env and
+run: sudo systemctl restart syncd
+
+Needs Linux with systemd, and curl, openssl and ss.
 EOF
 }
 
 fail() { echo "install.sh: $*" >&2; exit 1; }
 
-case ${1:-} in -h | --help) usage; exit ;; esac
+case ${1:-} in
+-h | --help) usage; exit ;;
+-*) fail "unknown option $1. See --help" ;;
+esac
+[ $# -le 1 ] || fail "expected one binary, got $# arguments. See --help"
 
 command -v systemctl >/dev/null || fail "this needs Linux with systemd"
 [ "$(id -u)" = 0 ] || fail "run this with sudo. See --help"
